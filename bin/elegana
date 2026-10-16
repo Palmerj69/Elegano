@@ -1,0 +1,2 @@
+#!/bin/bash
+cd "/Users/seeker/Elegana/app" && exec "/Users/seeker/Elegana/venv/bin/python" -m elegana "$@"

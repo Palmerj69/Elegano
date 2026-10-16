@@ -1,0 +1,16 @@
+[project]
+name = "elegana-seeker"
+version = "0.2.5"
+description = "Elegana Seeker Core prototype 0.2: separate node process with Seeker Safe identity and authority"
+requires-python = ">=3.9"
+dependencies = ["cryptography>=42"]
+
+[project.scripts]
+elegana = "elegana.cli:main"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["elegana"]

@@ -1,0 +1,21 @@
+# Python environment and caches
+venv/
+__pycache__/
+*.pyc
+
+# Runtime state: keys, certificates, databases, sockets — never commit
+data/
+*.key
+*.pem
+*.crt
+*.csr
+*.db
+*.db-shm
+*.db-wal
+*.sock
+
+# Logs
+logs/
+
+# macOS
+.DS_Store
