@@ -122,6 +122,7 @@ class CoreServer:
                 for c in m["capabilities"]:
                     self.policy.declare(node_id, m["id"], c["name"], c["safety"])
             await wire.send(writer, {"type": "hello_ack", "revocations": self.policy.revocations(),
+                                     "stops": self.policy.stops_for(node_id),
                                      "grants": self.policy.grants_for(node_id), "audit_synced_upto": synced})
             self.conns[node_id] = (reader, writer)
             self.policy.set_available(node_id, True)
@@ -147,10 +148,42 @@ class CoreServer:
                 self.log(f"[core] node {node_id} disconnected")
             writer.close()
 
+    def _held_node_hashes(self, node_id: str) -> dict[int, str]:
+        """Node sequence number -> latest node record hash Core holds for it. Used only on the rare
+        restart/rollback path, so a full scan is acceptable."""
+        held = {}
+        for (data,) in self.policy.audit.db.execute(
+                "SELECT data FROM audit WHERE origin=? AND event='node_record' ORDER BY seq", (node_id,)):
+            d = json.loads(data)
+            held[d["node_seq"]] = d["node_hash"]
+        return held
+
     def _ingest_node_audit(self, node_id: str, records: list[dict]) -> int:
         """Append the node's offline records to household history, checking the chain."""
         row = self.policy.db.execute("SELECT v FROM kv WHERE k=?", (f"audit_head:{node_id}",)).fetchone()
         head = json.loads(row[0]) if row else None
+        if head and records and records[0]["seq"] <= head["seq"]:
+            # The node is (re)sending records at or before the point Core already holds. That is a
+            # harmless resend only if its record at Core's head is the very record Core holds.
+            # Otherwise the node's history restarted (database wiped or reset) or diverged, and
+            # filtering by sequence number would silently drop all of its new records.
+            at_head = next((r for r in records if r["seq"] == head["seq"]), None)
+            if at_head is None or at_head["hash"] != head["hash"]:
+                held = self._held_node_hashes(node_id)
+                fresh = [r for r in records if held.get(r["seq"]) != r["hash"]]  # skip records Core already holds
+                self.policy.audit.append("node_audit_reset", {
+                    "node": node_id, "previous_head_seq": head["seq"], "previous_head_hash": head["hash"],
+                    "new_first_seq": records[0]["seq"], "new_first_prev": records[0]["prev"],
+                    "new_last_seq": records[-1]["seq"], "already_held": len(records) - len(fresh)})
+                self.log(f"[core] node {node_id} audit history restarted, rolled back or diverged "
+                         f"(Core held up to #{head['seq']}; node sent #{records[0]['seq']}-#{records[-1]['seq']}, "
+                         f"{len(fresh)} not already held); recorded in the audit log")
+                if not fresh:  # node is behind (e.g. restored from a backup) but holds nothing new
+                    return records[-1]["seq"]
+                if not verify_chain(fresh, fresh[0]["prev"]):
+                    self.policy.audit.append("node_audit_tampered", {"node": node_id})
+                    raise Denied("node_audit_chain_invalid")
+                records, head = fresh, None
         if head:
             records = [r for r in records if r["seq"] > head["seq"]]
         if not records:
@@ -158,6 +191,8 @@ class CoreServer:
         if head and (records[0]["seq"] != head["seq"] + 1 or records[0]["prev"] != head["hash"]):
             self.policy.audit.append("node_audit_gap", {"node": node_id, "after_seq": head["seq"],
                                                         "next_seq": records[0]["seq"]})
+            self.log(f"[core] node {node_id} audit gap: Core held up to #{head['seq']}, "
+                     f"node sent from #{records[0]['seq']}; recorded in the audit log")
         if not verify_chain(records, records[0]["prev"]):
             self.policy.audit.append("node_audit_tampered", {"node": node_id})
             raise Denied("node_audit_chain_invalid")

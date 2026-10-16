@@ -95,6 +95,16 @@ class NodeRuntime:
         self.accept_revocations(msg["revocations"])
         if crypto.serial_hex(core_cert) in self._revoked()[1]:
             raise Denied("core_certificate_revoked")
+        # Stops set while this node was offline: apply them before taking any grant, so outputs
+        # are cut and the stop is persisted locally before anything can run.
+        for s in msg.get("stops", []):
+            module, capability = s.get("module", "*"), s.get("capability", "*")
+            if self.db.execute("SELECT 1 FROM stops WHERE scope=?",
+                               (authority.node_scope(module, capability),)).fetchone():
+                continue  # already held locally
+            r = self.handle_stop({"module": module, "capability": capability, "reason": s.get("reason", "")})
+            if r["status"] != "stopped":
+                self.audit.append("reconnect_stop_not_applied", {"stop": s, "result": r})
         for tok in msg.get("grants", []):
             self.accept_grant(tok)
         if msg.get("audit_synced_upto"):

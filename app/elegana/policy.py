@@ -160,6 +160,16 @@ class CorePolicy:
             self.db.execute("DELETE FROM stops WHERE scope=?", (scope_key(node_id, module, capability),))
             self.audit.append("stop_cleared", {"scope": scope_key(node_id, module, capability)})
 
+    def stops_for(self, node_id: str) -> list[dict]:
+        """Stops in force for this node (its own and household-wide), sent on every reconnect
+        so a stop set while the node was offline reaches the device itself."""
+        out = []
+        for scope, reason in self.db.execute("SELECT scope, reason FROM stops ORDER BY scope"):
+            n, module, capability = scope.split("/", 2)
+            if n in (node_id, "*"):
+                out.append({"module": module, "capability": capability, "reason": reason or ""})
+        return out
+
     def stopped(self, node_id: str, module: str, capability: str) -> bool:
         scopes = [scope_key(), scope_key(node_id), scope_key(node_id, module),
                   scope_key(node_id, module, capability)]
