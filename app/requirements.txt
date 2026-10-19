@@ -1,0 +1,4 @@
+# Exact versions running on the Mac mini (Foundation One audit, 2026-10-17)
+cryptography==50.0.2
+cffi==2.1.1
+pycparser==3.11
