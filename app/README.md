@@ -1,5 +1,23 @@
 # Elegana Seeker Core — Prototype 0.2.5
 
+## Unreleased: availability observations (branch `feature/uptime-availability`)
+
+- **Core now knows what an outside monitor sees.** Uptime Kuma reports nodes and services (Ollama, the Shim, StackChan...) as up or down, and Core keeps that as a separate **observed** state next to declared, verified and available.
+- **Observations only subtract.** A fresh "down" or "maintenance" makes a target unusable, and commands to that node are denied with `node_observed_down`. No observation can make anything usable: a disconnected or unverified node stays unusable however "up" Kuma says it is, and an "up" never stands in for a grant.
+- **Stale data expires.** Observations older than 3 minutes read as `unknown`, so a dead monitor can't freeze an old picture in place.
+- **A separate `observe.sock` (mode 0600)** accepts only `observe` requests. Whatever holds it can't submit commands, import grants, touch stops or read status. Only status changes go into the audit chain, so a 30-second poll doesn't flood it.
+- **`core availability`** (admin op `availability`) is the view the Router reads before it picks a model or node: `usable` per target.
+- **`uptime run`** polls Kuma's `/metrics` and feeds Core. A JSON map decides which Kuma monitors count; unlisted ones are ignored.
+
+```bash
+# uptime-map.json: {"targets": {"Ollama": {"target": "ollama", "kind": "service"},
+#                               "Robocar": {"target": "robocar", "kind": "node"}}}
+python -m elegana uptime run --dir ~/Elegana/data/core --map uptime-map.json \
+    --kuma http://robocar.local:3001 --api-key-file ~/Elegana/data/kuma.key
+python -m elegana core availability --dir ~/Elegana/data/core
+PYTHONPATH=. python3 tests/test_observations.py      # 46 checks
+```
+
 ## Changes in 0.2.5
 
 - **The node never waits forever for Core.** The TLS connection and Core's reply to the node's hello each have a 15-second limit. If Core accepts a connection but stalls, which can happen right after a reboot on a busy Mac, the node gives up and retries.

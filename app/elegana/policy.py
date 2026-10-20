@@ -6,6 +6,8 @@ declaration, verification, availability, permission and action outcome distinct:
   declared    the node's manifest lists the capability          (grants nothing)
   verified    the node proved its Seeker Certificate             (grants nothing)
   available   the node is connected now                          (grants nothing)
+  observed    an outside monitor (e.g. Uptime Kuma) saw it up/down (grants nothing,
+              can only take availability away, never give it)
   authorized  a valid, unexpired, unrevoked issuer-signed grant  (permission)
   outcome     evidence read back from the effect                 (confirmation)
 
@@ -15,6 +17,7 @@ then hands the command to an executor (in-process simulation or a remote node).
 from __future__ import annotations
 
 import json
+import re
 import threading
 import time
 from pathlib import Path
@@ -39,7 +42,20 @@ CREATE TABLE IF NOT EXISTS commands (
   capability TEXT, status TEXT NOT NULL, result TEXT, created REAL, finished REAL);
 CREATE TABLE IF NOT EXISTS stops (scope TEXT PRIMARY KEY, set_at REAL, reason TEXT);
 CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT);
+CREATE TABLE IF NOT EXISTS observations (
+  target TEXT PRIMARY KEY, kind TEXT NOT NULL, status TEXT NOT NULL, response_ms INTEGER,
+  observed_at REAL NOT NULL, source TEXT NOT NULL);
 """
+
+# Observations: advisory reachability from an outside monitor. They are not authenticated
+# like a node's mutual-TLS session, so they may only subtract: a fresh "down" makes a target
+# unusable, but no observation can make anything available. Old observations expire to
+# "unknown" so a dead monitor never freezes a stale picture in place.
+OBSERVATION_STATUSES = ("up", "down", "pending", "maintenance")
+OBSERVATION_KINDS = ("node", "service")
+OBSERVATION_TTL = 180.0
+TARGET_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{0,62}$")
+SOURCE_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{0,31}$")
 
 
 class Executor(Protocol):
@@ -108,6 +124,65 @@ class CorePolicy:
         r = self.db.execute("SELECT verified, available, cert_serial FROM nodes WHERE node_id=?",
                             (node_id,)).fetchone()
         return None if r is None else {"verified": bool(r[0]), "available": bool(r[1]), "cert_serial": r[2]}
+
+    # ---------- observations (advisory availability, subtract-only) ----------
+
+    def observe(self, source: str, target: str, kind: str, status: str,
+                response_ms: int | None = None, at: float | None = None) -> bool:
+        """Record one outside observation. Returns True if the status changed.
+        Only changes are audited, so a monitor polling every 30 s doesn't flood the chain."""
+        if not isinstance(source, str) or not SOURCE_RE.match(source):
+            raise Denied("malformed_observation_source")
+        if not isinstance(target, str) or not TARGET_RE.match(target):
+            raise Denied("malformed_observation_target")
+        if kind not in OBSERVATION_KINDS:
+            raise Denied("unknown_observation_kind")
+        if status not in OBSERVATION_STATUSES:
+            raise Denied("unknown_observation_status")
+        if response_ms is not None and (not isinstance(response_ms, int) or response_ms < 0):
+            response_ms = None
+        at = time.time() if at is None else at
+        with self.lock:
+            row = self.db.execute("SELECT status, observed_at FROM observations WHERE target=?",
+                                  (target,)).fetchone()
+            was = row[0] if row and at - row[1] <= OBSERVATION_TTL else None
+            self.db.execute("INSERT OR REPLACE INTO observations VALUES (?,?,?,?,?,?)",
+                            (target, kind, status, response_ms, at, source))
+            if was != status:
+                self.audit.append("observed", {"target": target, "kind": kind, "status": status,
+                                               "was": was or "unknown", "source": source})
+                return True
+        return False
+
+    def observation(self, target: str, at: float | None = None) -> str:
+        """Fresh observed status for a target, or "unknown" if never seen or expired."""
+        at = time.time() if at is None else at
+        row = self.db.execute("SELECT status, observed_at FROM observations WHERE target=?",
+                              (target,)).fetchone()
+        return row[0] if row and at - row[1] <= OBSERVATION_TTL else "unknown"
+
+    def availability(self, at: float | None = None) -> dict:
+        """What the Router reads before choosing a model or node.
+        usable = Core's own availability (nodes) AND not freshly observed down."""
+        at = time.time() if at is None else at
+        out: dict[str, dict] = {}
+        for t, kind, status, ms, obs_at, src in self.db.execute(
+                "SELECT target, kind, status, response_ms, observed_at, source FROM observations"):
+            fresh = at - obs_at <= OBSERVATION_TTL
+            out[t] = {"kind": kind, "observed": status if fresh else "unknown", "response_ms": ms if fresh else None,
+                      "observed_at": obs_at, "source": src}
+        for n, v, a in self.db.execute("SELECT node_id, verified, available FROM nodes"):
+            e = out.setdefault(n, {"kind": "node", "observed": "unknown", "response_ms": None,
+                                   "observed_at": None, "source": None})
+            e["kind"] = "node"
+            e["core_available"] = bool(v) and bool(a)
+        for e in out.values():
+            not_down = e["observed"] not in ("down", "maintenance")
+            if e["kind"] == "node" and "core_available" in e:
+                e["usable"] = e["core_available"] and not_down
+            else:  # a service Core has no session with: only the monitor can speak for it
+                e["usable"] = e["observed"] == "up"
+        return out
 
     # ---------- grants and revocations ----------
 
@@ -232,6 +307,8 @@ class CorePolicy:
             raise Denied("node_certificate_revoked")
         if not ns["available"]:
             raise Denied("node_unavailable")
+        if self.observation(node_id) in ("down", "maintenance"):
+            raise Denied("node_observed_down")   # subtract-only: never the reason anything runs
         floor = authority.SAFETY_FLOOR[cap[0]]
         revoked_grants, _ = self._revoked()
         last = Denied("no_grant")
@@ -274,4 +351,4 @@ class CorePolicy:
                 for r in self.db.execute("SELECT node_id, module, capability, safety FROM capabilities")]
         stops = [r[0] for r in self.db.execute("SELECT scope FROM stops")]
         return {"nodes": nodes, "capabilities": caps, "stops": stops,
-                "audit_chain_ok": self.audit.verify()}
+                "availability": self.availability(), "audit_chain_ok": self.audit.verify()}

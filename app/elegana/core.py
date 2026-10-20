@@ -1,4 +1,5 @@
-"""Seeker Core service: mutual-TLS listener for Seed Nodes plus a local admin socket.
+"""Seeker Core service: mutual-TLS listener for Seed Nodes plus a local admin socket,
+and a separate observe socket that accepts nothing but availability observations.
 
 Core coordinates and applies deterministic policy. It holds its own key and the
 public root and issuer certificates only. It cannot sign certificates, grants,
@@ -19,6 +20,32 @@ from .authority import Denied
 from .policy import CorePolicy
 
 FORBIDDEN_IN_CORE_DIR = ("root.key", "issuer.key", "owner.key")
+MAX_OBSERVATIONS = 256
+
+
+def handle_observe_request(policy: CorePolicy, req: dict) -> dict:
+    """The only thing the observe socket can do. A monitor holding this socket can report
+    what it saw; it cannot submit commands, import grants, set or clear stops, or read status."""
+    if not isinstance(req, dict) or req.get("op") != "observe":
+        raise Denied("observe_socket_accepts_only_observe")
+    obs = req.get("observations")
+    if not isinstance(obs, list) or not obs or len(obs) > MAX_OBSERVATIONS:
+        raise Denied("malformed_observations")
+    source = req.get("source")
+    changed, refused = [], {}
+    for o in obs:
+        t = o.get("target") if isinstance(o, dict) else None
+        try:
+            if not isinstance(o, dict):
+                raise Denied("malformed_observation")
+            if policy.observe(source, t, o.get("kind", "service"), o.get("status"), o.get("response_ms")):
+                changed.append(t)
+        except Denied as d:
+            if d.reason == "malformed_observation_source":
+                raise
+            refused[str(t)] = d.reason
+    return {"status": "ok" if not refused else "partial", "accepted": len(obs) - len(refused),
+            "changed": changed, "refused": refused}
 
 
 def check_core_dir(core_dir: Path) -> None:
@@ -285,10 +312,23 @@ class CoreServer:
             if module == "*":
                 p.clear_stop()  # also clear a household-wide stop
             return {"status": "ok", "node_result": res}
+        if op == "availability":
+            return {"status": "ok", "availability": p.availability()}
         if op == "node_status":
             r = await self.request(req["node"], {"type": "status"})
             return {"status": "ok", "node": r.get("node")}
         return {"status": "error", "reason": f"unknown op {op}"}
+
+    async def handle_observe(self, reader, writer):
+        try:
+            res = handle_observe_request(self.policy, json.loads(await reader.readline()))
+        except Denied as d:
+            res = {"status": "denied", "reason": d.reason}
+        except Exception as e:
+            res = {"status": "error", "reason": type(e).__name__}
+        writer.write((json.dumps(res) + "\n").encode())
+        await writer.drain()
+        writer.close()
 
     # ---------- run ----------
 
@@ -302,7 +342,13 @@ class CoreServer:
             sock.unlink()
         admin = await asyncio.start_unix_server(self.handle_admin, path=str(sock))
         os.chmod(sock, 0o600)
-        self.log(f"[core] Seeker Core listening on {self.host}:{self.port} (mutual TLS 1.3); admin socket {sock}")
+        osock = self.dir / "observe.sock"
+        if osock.exists():
+            osock.unlink()
+        observe = await asyncio.start_unix_server(self.handle_observe, path=str(osock))
+        os.chmod(osock, 0o600)
+        self.log(f"[core] Seeker Core listening on {self.host}:{self.port} (mutual TLS 1.3); "
+                 f"admin socket {sock}; observe socket {osock}")
         if ready:
             ready.set()
         stop_event = stop_event or asyncio.Event()
@@ -311,6 +357,7 @@ class CoreServer:
         finally:
             tls.close()
             admin.close()
+            observe.close()
             for _, w in list(self.conns.values()):
                 w.close()
             # Let every node handler record its disconnect before the database closes.

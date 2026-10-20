@@ -84,6 +84,7 @@ def main(argv=None):
     x = csub.add_parser("init"); x.add_argument("--dir", required=True)
     x = csub.add_parser("run"); x.add_argument("--dir", required=True); x.add_argument("--host", default="127.0.0.1"); x.add_argument("--port", type=int, default=7443)
     x = csub.add_parser("status"); x.add_argument("--dir", required=True)
+    x = csub.add_parser("availability"); x.add_argument("--dir", required=True)
     x = csub.add_parser("node-status"); x.add_argument("--dir", required=True); x.add_argument("--node", required=True)
     x = csub.add_parser("send"); x.add_argument("--dir", required=True); x.add_argument("--id", required=True)
     x.add_argument("--node", required=True); x.add_argument("--module", required=True); x.add_argument("--capability", required=True)
@@ -100,6 +101,15 @@ def main(argv=None):
     x = nsub.add_parser("init"); x.add_argument("--dir", required=True); x.add_argument("--id", required=True)
     x = nsub.add_parser("run"); x.add_argument("--dir", required=True); x.add_argument("--core", default="127.0.0.1:7443")
     x = nsub.add_parser("status"); x.add_argument("--dir", required=True)
+
+    # ----- uptime (observe-only availability feed from Uptime Kuma) -----
+    u = sub.add_parser("uptime", help="feed Uptime Kuma availability into Core (observe-only)")
+    usub = u.add_subparsers(dest="cmd", required=True)
+    x = usub.add_parser("run"); x.add_argument("--dir", required=True, help="Core directory (holds observe.sock)")
+    x.add_argument("--map", required=True, help="JSON mapping Kuma monitor names to Core targets")
+    x.add_argument("--kuma", required=True, help="Uptime Kuma base URL, e.g. http://robocar.local:3001")
+    x.add_argument("--api-key-file", help="file holding the Kuma API key (kept out of argv and logs)")
+    x.add_argument("--interval", type=float, default=30.0); x.add_argument("--once", action="store_true")
 
     a = ap.parse_args(argv)
     try:
@@ -149,6 +159,8 @@ def _dispatch(a):
             return
         if a.cmd == "status":
             _print(admin_call(d, {"op": "status"}))
+        elif a.cmd == "availability":
+            _print(admin_call(d, {"op": "availability"}))
         elif a.cmd == "node-status":
             _print(admin_call(d, {"op": "node_status", "node": a.node}))
         elif a.cmd == "send":
@@ -164,6 +176,13 @@ def _dispatch(a):
         elif a.cmd == "clear-stop":
             _print(admin_call(d, {"op": "clear_stop", "node": a.node, "scope": a.scope, "id": a.id,
                                   "approval": json.loads(Path(a.approval).read_text())}))
+        return
+
+    if a.role == "uptime":
+        from . import uptime
+        key = Path(a.api_key_file).read_text().strip() if a.api_key_file else None
+        _tlog(f"[uptime] feeding {a.kuma} into {a.dir}")
+        uptime.run(a.dir, a.map, a.kuma, key, a.interval, log=_tlog, once=a.once)
         return
 
     if a.role == "node":
