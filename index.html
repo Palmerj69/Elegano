@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Elegana — The Private AI Home</title>
+<meta name="description" content="Elegana is an intelligence for your home that you own — any model, any device, your data staying yours.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,600;1,7..72,400&display=swap" rel="stylesheet">
+<style>
+:root{
+  --dusk:#1d2547;      /* evening sky over the house */
+  --dusk-2:#2a3463;
+  --lamp:#f3c262;      /* the lit window */
+  --glow:#fbe6b4;
+  --plaster:#eeeae2;   /* interior wall */
+  --ink:#232634;
+  --muted:#5d6173;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--plaster);color:var(--ink);
+  font-family:"Literata",Georgia,serif;font-size:1.0625rem;line-height:1.7}
+h1,h2,h3{font-family:"Bricolage Grotesque",system-ui,sans-serif;line-height:1.1;margin:0}
+a{color:inherit}
+:focus-visible{outline:3px solid var(--lamp);outline-offset:3px}
+
+/* ---------- hero: a house at dusk with one lit window ---------- */
+.hero{background:linear-gradient(180deg,var(--dusk) 0%,var(--dusk-2) 100%);color:var(--plaster);
+  padding:clamp(48px,9vw,112px) 24px 0;overflow:hidden}
+.hero-inner{max-width:1080px;margin:0 auto;display:grid;grid-template-columns:1.1fr .9fr;gap:48px;align-items:end}
+.hero h1{font-size:clamp(2.8rem,7vw,5.4rem);font-weight:700;letter-spacing:-.02em}
+.hero h1 small{display:block;font-size:.42em;font-weight:500;letter-spacing:0;color:var(--glow);margin-top:.5em}
+.hero p{max-width:34ch;font-size:1.25rem;color:#d4d7e6;margin:28px 0 56px}
+.house{width:100%;max-width:420px;justify-self:end;display:block}
+.house .win{fill:var(--lamp);animation:on 1.8s ease-out .4s both}
+.house .halo{fill:var(--lamp);opacity:.18;animation:halo 2.4s ease-out .4s both}
+@keyframes on{from{fill:#39436f}to{fill:var(--lamp)}}
+@keyframes halo{from{opacity:0}to{opacity:.18}}
+@media (prefers-reduced-motion:reduce){.house .win,.house .halo{animation:none}}
+
+/* ---------- body sections ---------- */
+main{max-width:1080px;margin:0 auto;padding:0 24px}
+section{display:grid;grid-template-columns:240px 1fr;gap:48px;padding:72px 0;border-top:1px solid #d6d1c6}
+section:first-child{border-top:0}
+section h2{font-size:1.6rem;font-weight:700;position:sticky;top:24px;align-self:start}
+.prose{max-width:62ch}
+.prose p{margin:0 0 1.1em}
+.prose p:last-child{margin-bottom:0}
+
+.principles{list-style:none;padding:0;margin:1.4em 0;display:grid;grid-template-columns:1fr 1fr;gap:28px 36px}
+.principles li{padding-left:18px;border-left:3px solid var(--lamp)}
+.principles b{display:block;font-family:"Bricolage Grotesque",sans-serif;font-size:1.15rem;margin-bottom:4px}
+.rule{background:var(--dusk);color:var(--plaster);padding:22px 26px;border-radius:4px;margin-top:8px}
+.rule b{color:var(--lamp)}
+
+.name-it{font-size:1.35rem;font-style:italic;color:var(--dusk);margin-bottom:1em !important}
+
+/* layers diagram: a real top-to-bottom stack */
+.stack{margin:2em 0 1.4em;display:grid;gap:6px;max-width:560px}
+.layer{display:flex;justify-content:space-between;align-items:baseline;gap:16px;
+  padding:16px 20px;border-radius:4px;background:#fff;border:1px solid #d6d1c6}
+.layer span{font-family:"Bricolage Grotesque",sans-serif;font-weight:700}
+.layer em{font-style:normal;color:var(--muted);font-size:.95rem;text-align:right}
+.layer.core{background:var(--dusk);border-color:var(--dusk);color:var(--plaster);padding:22px 20px}
+.layer.core span{color:var(--lamp);font-size:1.2rem}
+.layer.core em{color:#c9cde0}
+.layer.out{background:transparent;border-style:dashed}
+.home-line{font-size:.9rem;color:var(--muted);margin-top:-2px}
+
+footer{background:var(--dusk);color:#c9cde0;text-align:center;padding:48px 24px;font-size:.95rem}
+footer strong{color:var(--plaster);font-family:"Bricolage Grotesque",sans-serif}
+
+@media (max-width:760px){
+  .hero-inner{grid-template-columns:1fr;gap:0}
+  .house{max-width:300px;justify-self:center}
+  section{grid-template-columns:1fr;gap:20px;padding:52px 0}
+  section h2{position:static}
+  .principles{grid-template-columns:1fr}
+}
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="hero-inner">
+    <div>
+      <h1>Elegana<small>The Private AI Home</small></h1>
+      <p>An intelligence for your home that you own — any model, any device, your data staying yours.</p>
+    </div>
+    <svg class="house" viewBox="0 0 400 320" role="img" aria-label="A house at dusk with one window lit">
+      <circle class="halo" cx="200" cy="190" r="110"/>
+      <path d="M40 320 V150 L200 30 L360 150 V320 Z" fill="#141a36"/>
+      <path d="M20 160 L200 22 L380 160" fill="none" stroke="#0f1430" stroke-width="16" stroke-linejoin="round"/>
+      <rect x="290" y="60" width="34" height="70" fill="#141a36"/>
+      <rect x="160" y="150" width="80" height="80" rx="3" class="win"/>
+      <path d="M200 150 V230 M160 190 H240" stroke="#141a36" stroke-width="6"/>
+      <rect x="84" y="244" width="46" height="76" fill="#0f1430"/>
+      <rect x="270" y="250" width="56" height="40" rx="2" fill="#2b3566"/>
+    </svg>
+  </div>
+</header>
+
+<main>
+  <section id="what">
+    <h2>What Elegana is</h2>
+    <div class="prose">
+      <p>Elegana is a private intelligence for your home. It listens, remembers, and helps — but it runs on your terms, not a company's. You choose which AI models it uses, which devices it lives on, and what it's allowed to know. Your data stays in your house unless you say otherwise.</p>
+      <p>Most home assistants today are the front door to someone else's cloud. Elegana is the opposite: the intelligence belongs to you, and the company behind it is a guest in your home, not the landlord.</p>
+    </div>
+  </section>
+
+  <section id="idea">
+    <h2>The idea</h2>
+    <div class="prose">
+      <p>The AI world is being built at two ends. At the bottom are the models — the engines that do the thinking. At the top are the apps — the chat windows and assistants people touch. Between them sits a layer almost no one has built: the part that connects any model to any device, carries your memory and identity across all of it, and enforces the rules about what may leave your home.</p>
+      <p>Elegana is that middle layer. It doesn't care which model you prefer or which device you own — it's the connective tissue that makes them work together as one assistant that's truly yours. As the models get better and the devices change, the middle stays steady. You never have to start over.</p>
+    </div>
+  </section>
+
+  <section id="principles">
+    <h2>The principles</h2>
+    <div class="prose">
+      <p>Four commitments shape every decision.</p>
+      <ul class="principles">
+        <li><b>Model-agnostic</b>Use any AI model — local or cloud, today's or next year's. Elegana is never locked to one.</li>
+        <li><b>Device-agnostic</b>It lives on the hardware you choose and works across all of it, instead of trapping you in one brand.</li>
+        <li><b>Privacy-first</b>Your data stays home by default. Anything that leaves does so only by rules you set, and you can see what goes where.</li>
+        <li><b>Local-first</b>It runs on your own hardware whenever it can, so it keeps working when the internet doesn't — and so the private parts stay private.</li>
+      </ul>
+      <p class="rule">Underneath these is one more rule that keeps the whole thing honest: <b>the middle stays the middle.</b> The coordinator coordinates; it never quietly becomes the brain. The thinking happens in models you can see and swap. That's what keeps Elegana something you can trust and inspect, rather than another black box in the middle of your house.</p>
+    </div>
+  </section>
+
+  <section id="name">
+    <h2>You name it</h2>
+    <div class="prose">
+      <p class="name-it">Elegana's assistant doesn't come with a name. You give it one.</p>
+      <p>Call it anything — a word from a story you love, a family in-joke, the name of something you miss. It's yours, so it should answer to a name you chose.</p>
+      <p>This isn't a small touch. Every other home assistant arrives with the company's name already on it, and you're a visitor in its world. Here it's reversed: the intelligence is the product, and the identity belongs to whoever owns it. The first thing Elegana hands you is the right to decide who it is — and that's the same promise the rest of it keeps about your data, your models, and your home.</p>
+    </div>
+  </section>
+
+  <section id="layers">
+    <h2>How it fits together</h2>
+    <div class="prose">
+      <p>Think of it in four layers. You talk to the assistant by the name you gave it. Your devices — any brand — are how it sees and hears. Underneath them sits Seeker Core, the coordinator that carries your memory and identity, routes each request, and enforces what may leave the house. Below that are the models that do the actual thinking, local or cloud, swappable at any time.</p>
+      <div class="stack" aria-label="The four layers, top to bottom">
+        <div class="layer"><span>Your assistant</span><em>the name you gave it</em></div>
+        <div class="layer"><span>Your devices</span><em>any brand — how it sees and hears</em></div>
+        <div class="layer core"><span>Seeker Core</span><em>memory, identity, routing, the rules</em></div>
+        <div class="layer out"><span>The models</span><em>local or cloud, swappable</em></div>
+      </div>
+      <p class="home-line">Solid layers live in your home. Dashed can be outside it — only by your rules.</p>
+      <p>The top three layers live in your home. Seeker Core is the steady middle: models change below it, devices change above it, and your experience stays whole.</p>
+    </div>
+  </section>
+
+  <section id="going">
+    <h2>Where it's going</h2>
+    <div class="prose">
+      <p>Elegana is being built in the open. The architecture and the thinking behind it are published as they grow, so anyone can see how it works and why — not just trust a brochure. The pieces are arriving at the right moment: local models are now good enough to run on hardware you can buy, and more people want their private lives to stay private.</p>
+      <p>If that sounds like the kind of thing your home should run on, follow along. The build is happening in public, one piece at a time, and the people watching early help shape what it becomes.</p>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <strong>Elegana</strong> — built in the open by James Palmer
+</footer>
+
+</body>
+</html>
